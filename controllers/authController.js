@@ -1,6 +1,6 @@
 const userModel = require("../models/User");
 const bcrypt = require("bcryptjs");
-const jwt = require("jsonwebtoken");
+const { startSession, renewSession, endSession, publicUser } = require("../utils/session");
 
 const registerUser = async (req, res) => {
   try {
@@ -15,10 +15,8 @@ const registerUser = async (req, res) => {
         email,
         password: hashedPassword,
       });
-      const token = jwt.sign({ id: newUser._id }, process.env.JWT_SECRET, {
-        expiresIn: "1h",
-      });
-      res.status(201).json({ User: newUser, token });
+      const session = await startSession(newUser._id);
+      res.status(201).json({ User: publicUser(newUser), ...session });
     }
   } catch (err) {
     res.status(500).json({ message: err.message });
@@ -36,10 +34,8 @@ const loginUser = async (req, res) => {
       if (!isPasswordValid) {
         res.status(400).json({ message: "Invalid password" });
       } else {
-        const token = jwt.sign({ id: user._id }, process.env.JWT_SECRET, {
-          expiresIn: "1h",
-        });
-        res.status(200).json({ User: user, token });
+        const session = await startSession(user._id);
+        res.status(200).json({ User: publicUser(user), ...session });
       }
     }
   } catch (err) {
@@ -47,4 +43,24 @@ const loginUser = async (req, res) => {
   }
 };
 
-module.exports = { registerUser, loginUser };
+// the app sends the refresh token when the access token has expired
+const refreshSession = async (req, res) => {
+  try {
+    const renewed = await renewSession(req.body.refreshToken);
+    if (!renewed) return res.status(401).json({ message: "Session expired, please login again" });
+    res.status(200).json({ token: renewed.token });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+};
+
+const logoutUser = async (req, res) => {
+  try {
+    await endSession(req.body.refreshToken);
+    res.status(200).json({ message: "Logged out" });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+};
+
+module.exports = { registerUser, loginUser, refreshSession, logoutUser };

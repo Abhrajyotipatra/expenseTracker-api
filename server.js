@@ -12,6 +12,11 @@ const goalRoutes = require('./routes/goalRoutes'); //import routes from routes/g
 const categoryRoutes = require('./routes/categoryRoutes'); //import routes from routes/categoryRoutes.js
 const budgetRoutes = require('./routes/budgetRoutes'); //import routes from routes/budgetRoutes.js
 const recurringRoutes = require('./routes/recurringRoutes'); //import routes from routes/recurringRoutes.js
+const notificationRoutes = require('./routes/notificationRoutes'); //import routes from routes/notificationRoutes.js
+const settingsRoutes = require('./routes/settingsRoutes'); //import routes from routes/settingsRoutes.js
+const lockRoutes = require('./routes/lockRoutes'); //import routes from routes/lockRoutes.js
+const profileRoutes = require('./routes/profileRoutes'); //import routes from routes/profileRoutes.js
+const backupRoutes = require('./routes/backupRoutes'); //import routes from routes/backupRoutes.js
 
 const connectDB = require('./config/db'); //import connectDB function from config/db.js
 
@@ -24,7 +29,7 @@ const app = express(); //express app create
 app.use(cors());
 
 // Middleware
-app.use(express.json()); //body parser
+app.use(express.json({ limit: '12mb' })); //body parser (12mb so a JSON backup file can be imported)
 
 // Routes
 app.use('/api/expenses', expenseRoutes); //use routes from routes/expenseRoutes.js
@@ -35,6 +40,11 @@ app.use('/api/goals', goalRoutes); //use routes from routes/goalRoutes.js
 app.use('/api/categories', categoryRoutes); //use routes from routes/categoryRoutes.js
 app.use('/api/budgets', budgetRoutes); //use routes from routes/budgetRoutes.js
 app.use('/api/recurring', recurringRoutes); //use routes from routes/recurringRoutes.js
+app.use('/api/notifications', notificationRoutes); //use routes from routes/notificationRoutes.js
+app.use('/api/settings', settingsRoutes); //use routes from routes/settingsRoutes.js
+app.use('/api/lock', lockRoutes); //use routes from routes/lockRoutes.js
+app.use('/api/profile', profileRoutes); //use routes from routes/profileRoutes.js
+app.use('/api/backup', backupRoutes); //use routes from routes/backupRoutes.js
 
 
 app.listen(process.env.PORT || 3003, ()=>{

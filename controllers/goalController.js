@@ -1,5 +1,6 @@
 const goalModel = require("../models/Goal");
 const expenseModel = require("../models/Expense");
+const { notifyGoalReached } = require("../utils/notify");
 
 const colors = ["#22D3EE", "#A78BFA", "#34D399", "#FBBF24", "#F472B6"];
 
@@ -53,6 +54,7 @@ const addToGoal = async (req, res) => {
       goal.completedOn = new Date();
     }
     await goal.save();
+    if (goal.completedOn) await notifyGoalReached(req.user.id, goal);
     res.status(200).json(goal);
   } catch (err) {
     res.status(500).json({ message: err.message });

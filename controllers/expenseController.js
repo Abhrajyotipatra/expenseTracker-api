@@ -1,5 +1,6 @@
 const expenseModel = require("../models/Expense");
 const addRecurringExpenses = require("../utils/addRecurringExpenses");
+const { afterExpenseSaved } = require("../utils/notify");
 
 const createExpense = async (req, res) => {
   try {
@@ -7,6 +8,7 @@ const createExpense = async (req, res) => {
       ...req.body,
       userId: req.user.id,
     });
+    await afterExpenseSaved(req.user.id, newExpense, true); // budget and large expense alerts
     res.status(201).json(newExpense);
   } catch (err) {
     res.status(500).json({ message: err.message });
@@ -64,6 +66,7 @@ const updateExpense = async (req, res) => {
     if (!expense) {
       res.status(404).json({ message: "Expense not found" });
     } else {
+      await afterExpenseSaved(req.user.id, expense, false); // budget alerts after an edit
       res.status(200).json(expense);
     }
   } catch (err) {

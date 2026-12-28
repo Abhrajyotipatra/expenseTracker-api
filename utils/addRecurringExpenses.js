@@ -1,5 +1,6 @@
 const recurringModel = require("../models/Recurring");
 const expenseModel = require("../models/Expense");
+const { afterExpenseSaved, notifyRecurringAdded } = require("./notify");
 
 // adds this month's expense for every active recurring item whose day has come
 const addRecurringExpenses = async (userId) => {
@@ -8,7 +9,7 @@ const addRecurringExpenses = async (userId) => {
   const items = await recurringModel.find({ userId, active: true });
   for (const item of items) {
     if (item.lastAdded === month || now.getUTCDate() < item.day) continue;
-    await expenseModel.create({
+    const expense = await expenseModel.create({
       userId,
       amount: item.amount,
       category: item.category,
@@ -19,6 +20,8 @@ const addRecurringExpenses = async (userId) => {
     });
     item.lastAdded = month;
     await item.save();
+    await notifyRecurringAdded(userId, item, expense, month);
+    await afterExpenseSaved(userId, expense, true);
   }
 };
 
