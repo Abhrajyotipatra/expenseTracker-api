@@ -4,13 +4,15 @@ const categoryModel = require("../models/Category");
 const budgetModel = require("../models/Budget");
 const recurringModel = require("../models/Recurring");
 const goalModel = require("../models/Goal");
+const monthIncomeModel = require("../models/MonthIncome");
+const accountModel = require("../models/SavingsAccount");
 const notificationModel = require("../models/Notification");
 const { runInTransaction } = require("../utils/transaction");
 
 const FORMAT = "expense-tracker-export";
-const VERSION = 1;
+const VERSION = 2;
 const MAX_ROWS = 50000;
-const KINDS = ["expenses", "categories", "budgets", "recurring", "goals"];
+const KINDS = ["expenses", "categories", "budgets", "recurring", "goals", "incomes", "accounts"];
 
 // ---------- export ----------
 const pick = (doc, fields) => fields.reduce((o, f) => (doc[f] === undefined || doc[f] === null ? o : { ...o, [f]: doc[f] }), {});
@@ -19,12 +21,14 @@ const exportData = async (req, res) => {
   try {
     const userId = req.user.id;
     const user = await userModel.findById(userId);
-    const [expenses, categories, budgets, recurring, goals] = await Promise.all([
+    const [expenses, categories, budgets, recurring, goals, incomes, accounts] = await Promise.all([
       expenseModel.find({ userId }),
       categoryModel.find({ userId }),
       budgetModel.find({ userId }),
       recurringModel.find({ userId }),
       goalModel.find({ userId }),
+      monthIncomeModel.find({ userId }).sort({ month: 1 }),
+      accountModel.find({ userId }).sort({ createdAt: 1 }),
     ]);
     user.lastBackupAt = new Date();
     await user.save();
@@ -52,6 +56,13 @@ const exportData = async (req, res) => {
       budgets: budgets.map((d) => pick(d, ["category", "limit"])),
       recurring: recurring.map((d) => pick(d, ["name", "amount", "category", "paymentMethod", "day", "active", "lastAdded"])),
       goals: goals.map((d) => pick(d, ["name", "target", "saved", "color", "completedOn", "usedOn", "asExpense"])),
+      incomes: incomes.map((d) => pick(d, ["month", "amount"])),
+      accounts: accounts.map((d) => ({
+        name: d.name,
+        type: d.type,
+        balance: d.balance,
+        entries: d.entries.map((e) => pick(e, ["kind", "amount", "note", "date"])),
+      })),
       expenses: expenses.map((d) => pick(d, ["amount", "category", "date", "description", "paymentMethod", "isRecurring"])),
     });
   } catch (err) {
@@ -108,6 +119,18 @@ const cleaners = {
           asExpense: r.asExpense === true,
         }
       : null,
+  incomes: (r) => (isStr(r.month) && /^\d{4}-(0[1-9]|1[0-2])$/.test(r.month) && isNum(r.amount) && r.amount >= 0 ? { month: r.month, amount: r.amount } : null),
+  accounts: (r) => {
+    if (!isStr(r.name) || !isNum(r.balance) || r.balance < 0) return null;
+    const entries = (Array.isArray(r.entries) ? r.entries : [])
+      .slice(0, 2000)
+      .map((e) => {
+        const date = e && optDate(e.date);
+        return e && ["dep", "wd", "fix"].includes(e.kind) && isNum(e.amount) ? { kind: e.kind, amount: e.amount, note: typeof e.note === "string" ? e.note.slice(0, 120) : "", date: date || new Date() } : null;
+      })
+      .filter(Boolean);
+    return { name: r.name.trim().slice(0, 60), type: ["Bank", "FD", "Cash", "Other"].includes(r.type) ? r.type : "Other", balance: r.balance, entries };
+  },
 };
 
 // what makes two rows "the same thing" when merging
@@ -117,9 +140,11 @@ const keys = {
   budgets: (r) => r.category.toLowerCase(),
   recurring: (r) => [r.name.toLowerCase(), r.amount, r.category, r.day].join("|"),
   goals: (r) => [r.name.toLowerCase(), r.target].join("|"),
+  incomes: (r) => r.month,
+  accounts: (r) => r.name.toLowerCase(),
 };
 
-const models = { expenses: expenseModel, categories: categoryModel, budgets: budgetModel, recurring: recurringModel, goals: goalModel };
+const models = { expenses: expenseModel, categories: categoryModel, budgets: budgetModel, recurring: recurringModel, goals: goalModel, incomes: monthIncomeModel, accounts: accountModel };
 
 const cleanSettings = (s) => {
   const out = {};
